@@ -40,7 +40,8 @@ try {
   const response = await fetch('/page-config.json', { cache: 'no-store', credentials: 'omit' });
   if (!response.ok) throw Error('PAGE_CONFIG_UNAVAILABLE');
   const config = await response.json();
-  // Automatic handshake: host hides the iframe until initialization completes.
+  // Default presentation is automatic after the handshake. No deferred
+  // presentation was requested, so the App must not call a readiness method.
   connection = connectPage(config);
   const context = await connection.ready;
   document.documentElement.dataset.theme = context.theme === 'dark' ? 'dark' : 'light';
@@ -48,7 +49,6 @@ try {
   page = await createPageClient({ connection, issuer: config.issuer });
   status.textContent = '已连接。请选择当前话题类型；私密话题仅在本人明确授权后读取。';
   buttons();
-  if (context.availableMethods.includes('view.ready')) await connection.presentationReady();
 } catch {
   page = undefined; clear(); buttons();
   status.className = 'error'; status.textContent = '无法连接 CoLink，请从受信任的 CoLink 话题入口重新打开。';
