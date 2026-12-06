@@ -1,6 +1,6 @@
 {
   "name": "colink-topic-participant-stats",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,5 +12,5 @@
     "check": "node --check src/server.js && node --check src/stats.js && node --check public/app.js && node --check scripts/prepare-sdk.mjs",
     "prepare:sdk": "node scripts/prepare-sdk.mjs"
   },
-  "dependencies": { "@colink/app-sdk": "file:.sdk/colink-app-sdk-0.18.0.tgz" }
+  "dependencies": { "@colink/app-sdk": "file:.sdk/colink-app-sdk-0.41.11.tgz" }
 }

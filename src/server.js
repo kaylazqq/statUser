@@ -96,7 +96,7 @@ export async function createServer(options = {}) {
         }
         const mode = url.searchParams.get('mode') || 'public';
         if (!['public', 'private'].includes(mode)) return send(res, 400, { code: 'INVALID_READ_MODE' });
-        if (mode === 'private' && !identity.scopes.includes('messages:read-private')) {
+        if (mode === 'private' && !identity.scopes.includes('messages:read')) {
           return send(res, 403, { code: 'PAGE_AUTHORIZATION_REQUIRED', message: '私密话题需要当前使用者授权。' });
         }
         if (active >= config.maxStatsConcurrency) return send(res, 429, { code: 'STATS_BUSY', message: '统计繁忙，请稍后重试。' }, { ...json, 'Retry-After': '1' });

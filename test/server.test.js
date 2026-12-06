@@ -30,13 +30,13 @@ test('expired or revoked identity rejects before any installation/data access', 
 test('private mode requires U and never silently uses A', async t => {
   const f = await fixture(t);
   assert.equal((await fetch(f.origin + '/api/v1/topic-stats?mode=private')).status, 403); assert.equal(f.calls.length, 0);
-  f.app.pages.authenticate = async () => ({ ...identity, scopes: ['messages:read-private'] });
+  f.app.pages.authenticate = async () => ({ ...identity, scopes: ['messages:read'] });
   assert.equal((await fetch(f.origin + '/api/v1/topic-stats?mode=private')).status, 200);
   assert.equal(f.calls[0], 'U'); assert.ok(!f.calls.some(q => Array.isArray(q)));
 });
 test('failed private read never falls back to installation A', async t => {
   const f = await fixture(t);
-  f.app.pages.authenticate = async () => ({ ...identity, scopes: ['messages:read-private'] });
+  f.app.pages.authenticate = async () => ({ ...identity, scopes: ['messages:read'] });
   f.app.userClient = () => { throw new CoLinkError('ACCESS_DENIED', 403); };
   assert.equal((await fetch(f.origin + '/api/v1/topic-stats?mode=private')).status, 403); assert.equal(f.calls.length, 0);
 });

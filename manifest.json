@@ -1,35 +1,20 @@
 {
-  "manifestVersion": "2.0.0",
+  "manifestVersion": "3.0.0",
   "name": "话题参与统计",
   "description": "统计当前话题的真人成员、发言 Agent 和消息数量。",
   "tag": "App",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "supportedInstallationScopes": ["project"],
-  "permissions": ["messages:read-public", "messages:read-private"],
+  "permissions": { "app": ["messages:read"], "user": ["messages:read"] },
+  "autoAuthorize": false,
   "events": { "path": "/events", "schemaVersion": "2.0.0", "types": [] },
-  "ui": {
-    "contractVersion": "1.0.0",
-    "entries": [
-      {
-        "entryId": "topic-participant-stats",
-        "extensionPoint": {
-          "id": "colink.topic.actions",
-          "version": "1.0.0"
-        },
-        "label": "参与统计",
-        "openView": {
-          "viewId": "topic-participant-stats-dialog",
-          "container": "modal_dialog"
-        }
-      }
-    ],
-    "views": [
-      {
-        "viewId": "topic-participant-stats-dialog",
-        "renderer": "app",
-        "entryPath": "/index.html",
-        "bridgeVersion": "1.0.0"
-      }
-    ]
-  }
+  "entries": [
+    {
+      "entryId": "topic-participant-stats",
+      "name": "参与统计",
+      "extensionPoint": "colink.topic.actions",
+      "container": "modal_dialog",
+      "url": "/index.html"
+    }
+  ]
 }
