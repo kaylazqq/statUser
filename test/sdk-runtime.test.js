@@ -42,6 +42,7 @@ test('old SDK state remains intact while a fresh state file serves current App/U
     assert.equal((await fetch(url + '/healthz')).status, 200);
     const manifest = await (await fetch(url + '/manifest.json')).json();
     assert.deepEqual(manifest.permissions, { app: ['messages:read'], user: ['messages:read'] });
+    assert.notEqual(manifest.autoAuthorize, false);
     assert.equal(manifest.entries[0].entryId, 'topic-participant-stats');
     const result = await fetch(url + '/api/v1/topic-stats?mode=private', { method: 'POST', body: '{}',
       headers: { Origin: 'https://stats.invalid', 'Content-Type': 'application/json' } });
@@ -87,24 +88,39 @@ test('deployment verification binds the configured service origin and deployment
   }
 });
 
-test('a connected page stays usable with the SDK automatic presentation contract', async () => {
+test('a connected page displays statistics once without a second click or explicit authorization', async () => {
   const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   const importLine="import { connectPage, createPageClient } from '/colink-browser.mjs';";
   assert.equal(source.split(importLine).length,2);
   const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-  const elements=new Map(['status','stats','note','refresh','public-read','private-read'].map(id=>[id,{
+  const elements=new Map(['status','stats','note','refresh','human-members','agents','messages','human-messages','agent-messages'].map(id=>[id,{
     disabled:true,textContent:'',querySelectorAll:()=>[],
   }]));
   const document={getElementById:id=>elements.get(id),documentElement:{dataset:{}}};
-  let readyCalls=0;
-  const connection={ready:Promise.resolve({theme:'light',availableMethods:['view.ready']}),onThemeChange(){},
+  let readyCalls=0, statsCalls=0;
+  const connection={ready:Promise.resolve({theme:'light',availableMethods:['host.loginWithManifest']}),onThemeChange(){},
     async markPresentationReady(){readyCalls++;}};
   const run=new AsyncFunction('document','window','fetch','connectPage','createPageClient',source.replace(importLine,''));
   await run(document,{addEventListener(){}},async ()=>({ok:true,json:async()=>({hostOrigin:'https://host.invalid',issuer:'https://host.invalid'})}),
-    ()=>connection,async opts=>{assert.equal(opts.connection,connection);return {};});
-  assert.equal(elements.get('private-read').disabled,false);
-  assert.match(elements.get('status').textContent,/^已连接/);
+    ()=>connection,async opts=>{
+      assert.equal(opts.connection,connection);
+      return { async requestBackend(request) {
+        statsCalls++;
+        assert.deepEqual(request,{path:'/api/v1/topic-stats',method:'POST',query:{mode:'private'},body:{}});
+        return {readMode:'private',computedAt:'2026-12-06T00:00:00Z',humanMemberCount:2,speakingAgentCount:0,
+          messageCount:2,humanMessageCount:2,agentMessageCount:0};
+      }};
+    });
+  assert.equal(statsCalls,1);
+  assert.equal(elements.get('stats').hidden,false);
+  assert.equal(elements.get('messages').textContent,2);
+  assert.equal(elements.get('refresh').disabled,false);
+  assert.match(elements.get('status').textContent,/^更新于/);
   assert.equal(readyCalls,0,'automatic presentation does not make a redundant host call');
+  connection.ready=Promise.resolve({theme:'light',availableMethods:['host.login']});
+  await run(document,{addEventListener(){}},async ()=>({ok:true,json:async()=>({issuer:'https://host.invalid'})}),
+    ()=>connection,async ()=>assert.fail('legacy host must not silently fall back'));
+  assert.match(elements.get('status').textContent,/未启用自动授权/);
 });
 
 test('page login accepts only the registered OAuth audience and still checks nonce, signature and live binding', async () => {

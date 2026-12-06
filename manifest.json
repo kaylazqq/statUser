@@ -3,10 +3,9 @@
   "name": "话题参与统计",
   "description": "统计当前话题的真人成员、发言 Agent 和消息数量。",
   "tag": "App",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "supportedInstallationScopes": ["project"],
   "permissions": { "app": ["messages:read"], "user": ["messages:read"] },
-  "autoAuthorize": false,
   "events": { "path": "/events", "schemaVersion": "2.0.0", "types": [] },
   "entries": [
     {
