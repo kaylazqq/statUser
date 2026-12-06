@@ -16,15 +16,16 @@ export function configFromEnv(env = process.env) {
   const local = env.COLINK_ALLOW_INSECURE_ISSUER === 'true';
   const issuer = required('COLINK_ISSUER'), hostOrigin = required('COLINK_HOST_ORIGIN');
   const publicOrigin = env.COLINK_APP_ORIGIN || required('COLINK_PUBLIC_ORIGIN');
+  const serviceOrigin = env.COLINK_SERVICE_ORIGIN || publicOrigin;
   if (env.COLINK_APP_ORIGIN && env.COLINK_PUBLIC_ORIGIN && env.COLINK_APP_ORIGIN !== env.COLINK_PUBLIC_ORIGIN) throw Error('Conflicting App origins');
-  for (const origin of [issuer, hostOrigin, publicOrigin]) validateIssuer(origin, local);
+  for (const origin of [issuer, hostOrigin, publicOrigin, serviceOrigin]) validateIssuer(origin, local);
   const maxStatsConcurrency = Number(env.STATS_MAX_CONCURRENCY || 32), port = Number(env.PORT || 8080);
   if (!Number.isInteger(maxStatsConcurrency) || maxStatsConcurrency < 1 || maxStatsConcurrency > 256) throw Error('Invalid STATS_MAX_CONCURRENCY');
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PORT');
   return { port, hostOrigin, publicOrigin, maxStatsConcurrency, telemetryEnabled: env.STATS_TELEMETRY_ENABLED === 'true',
     stateFile: required('COLINK_STATE_FILE'), credentialKey: required('COLINK_CREDENTIAL_KEY'),
-    sdk: { issuer, allowInsecureIssuer: local,
-      appId: required('COLINK_APP_ID'), appInstanceId: required('COLINK_APP_INSTANCE_ID'),
+    sdk: { issuer, allowInsecureIssuer: local, serviceOrigin,
+      appId: required('COLINK_APP_ID'), deploymentId: required('COLINK_APP_INSTANCE_ID'),
       clientId: required('COLINK_CLIENT_ID'), clientSecret: required('COLINK_CLIENT_SECRET'), signingSecret: required('COLINK_SIGNING_SECRET') } };
 }
 const json = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };

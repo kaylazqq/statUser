@@ -1,10 +1,10 @@
 # CoLink 话题参与统计
 
-独立只读应用，在话题操作菜单提供“参与统计”。当前本地候选使用与 CoLink accessSplit 固定代码配套的 App SDK 0.18.0（归档 SHA-256 固定于 `scripts/prepare-sdk.mjs`）、Manifest/Events 2.0、Bridge 1.0；不再使用旧 loginCode/session-exchanges 或第三方 Cookie。此候选仅作本地联合性能验证，不代表已发布升级。
+独立只读应用，在话题操作菜单提供“参与统计”。2.1.0 使用固定的 App SDK 0.41.11（归档 SHA-256 固定于 `scripts/prepare-sdk.mjs`）与 Manifest 3.0；平台认证和页面会话由 SDK 处理。
 
 ## 操作与口径
 
-页面自动连接宿主。点击“统计公共话题”后登录，以**当前安装 A**读取；点击“统计私密话题”后登录并申请 `messages:read-private`，以**当前使用者 U**读取。身份在调用前确定，失败不切换身份。刷新沿用当前授权；失败立即清空旧数字，不显示为零。
+页面自动连接宿主。点击“统计公共话题”后登录，以**当前安装 A**读取；点击“统计私密话题”后登录并申请 `messages:read`，以**当前使用者 U**读取。身份在调用前确定，失败不切换身份。刷新沿用当前授权；失败立即清空旧数字，不显示为零。
 
 服务端逐请求在线鉴权；安装、用户、频道和话题仅采用 SDK 确认的来源，不采用 query/body 自报资源。浏览器只有内存 App 会话；平台 Token、Refresh Token、客户端密钥在服务端加密保存。
 
@@ -39,6 +39,7 @@ docker build -t topic-participant-stats:local .
 | COLINK_ISSUER | 精确可信 HTTPS 平台 origin；API 固定为它的 /api/v1 |
 | COLINK_HOST_ORIGIN | 精确可信 HTTPS 网页宿主 origin，不从 URL/referrer 推断 |
 | COLINK_APP_ORIGIN | 本应用公开 HTTPS origin；旧配置 COLINK_PUBLIC_ORIGIN 作为别名，二者并存时必须一致 |
+| COLINK_SERVICE_ORIGIN | 平台登记的 App 服务 HTTPS origin；与公开地址相同可省略，SDK 用它完成受保护的部署校验 |
 | COLINK_APP_ID / COLINK_APP_INSTANCE_ID | 正常登记回执中的应用和部署身份 |
 | COLINK_CLIENT_ID / COLINK_CLIENT_SECRET | 仅服务端 OAuth 凭据 |
 | COLINK_SIGNING_SECRET | 独立安装通知验签密钥，不能复用客户端密钥 |

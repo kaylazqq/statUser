@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createCipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import http from 'node:http';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { createServer } from '../src/server.js';
+import { configFromEnv, createServer } from '../src/server.js';
 
 test('old SDK state remains intact while a fresh state file serves current App/User scope declarations', async () => {
   const temp = await realpath(tmpdir());
@@ -52,5 +53,36 @@ test('old SDK state remains intact while a fresh state file serves current App/U
     const exact = await realpath(folder);
     assert.equal(dirname(exact), temp);
     await rm(exact, { recursive: true, force: true });
+  }
+});
+
+test('deployment verification binds the configured service origin and deployment identity', async () => {
+  const folder = await mkdtemp(join(await realpath(tmpdir()), 'echo-topic-stat-probe-'));
+  const receipt = '9'.repeat(64), challenge = 'a'.repeat(64), clientId = 'client-a', clientSecret = 'synthetic-client-secret';
+  let matched = false, app;
+  const platform = http.createServer(async (req, res) => {
+    const body = new URLSearchParams(Buffer.concat(await Array.fromAsync(req)).toString());
+    matched = req.method === 'POST' && req.url === '/api/v1/oauth/confirm-deployment' &&
+      req.headers.authorization === 'Basic '+Buffer.from(clientId+':'+clientSecret).toString('base64') &&
+      body.get('challenge') === challenge && body.get('service_origin') === 'https://api.stats.invalid';
+    res.writeHead(matched ? 200 : 401, {'Content-Type':'application/json'}).end(JSON.stringify({receipt}));
+  });
+  try {
+    platform.listen(0,'127.0.0.1'); await once(platform,'listening');
+    const id=randomUUID();
+    const config=configFromEnv({COLINK_ALLOW_INSECURE_ISSUER:'true',COLINK_ISSUER:`http://127.0.0.1:${platform.address().port}`,
+      COLINK_HOST_ORIGIN:'https://host.invalid',COLINK_APP_ORIGIN:'https://stats.invalid',COLINK_SERVICE_ORIGIN:'https://api.stats.invalid',
+      COLINK_STATE_FILE:join(folder,'state.enc'),COLINK_CREDENTIAL_KEY:randomBytes(32).toString('hex'),
+      COLINK_APP_ID:'com.example.stats',COLINK_APP_INSTANCE_ID:id,COLINK_CLIENT_ID:clientId,
+      COLINK_CLIENT_SECRET:clientSecret,COLINK_SIGNING_SECRET:'synthetic-legacy-signature'});
+    assert.equal(config.sdk.deploymentId,id);
+    app=await createServer({config}); app.listen(0,'127.0.0.1'); await once(app,'listening');
+    const outcome=await fetch(`http://127.0.0.1:${app.address().port}/.well-known/colink-app?challenge=${challenge}`);
+    assert.equal(outcome.status,200);
+    assert.deepEqual(await outcome.json(),{receipt}); assert.ok(matched);
+  } finally {
+    if(app?.listening)await new Promise(resolve=>app.close(resolve));
+    await app?.app.close(); if(platform.listening)await new Promise(resolve=>platform.close(resolve));
+    const exact=await realpath(folder); assert.equal(dirname(exact),await realpath(tmpdir())); await rm(exact,{recursive:true,force:true});
   }
 });
