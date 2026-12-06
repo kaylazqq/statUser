@@ -49,6 +49,8 @@ docker build -t topic-participant-stats:local .
 
 自有接口 `POST /api/v1/topic-stats?mode=public|private` 使用 SDK App 会话 Bearer、精确 Origin 和空 JSON。POST 保证浏览器携带 Origin，满足可信 U 客户端校验；它没有写业务数据。保留 GET 供公共读取；私密 U 调用仍必须具有正确 Origin。匿名、来源缺失、撤权、读取失败不算业务成功。
 
+2.1.0 使用发布的 SDK 0.41.11 与 Manifest 3.0。Manifest 按身份分别声明 `messages:read`；公共统计使用安装的 A 凭证，私密统计使用本人明确授权的 U 凭证。旧的 `messages:read-public`／`messages:read-private` 不迁成新授权：已有测试应用须经平台正常更新清单、审批安装并按当前权限完成用户同意。SDK 明确拒绝旧加密状态格式；必须保留旧文件，使用同一专用卷上的新文件路径并经平台正常重连，不手工转换令牌账本。
+
 开启统计时，HTML、登录 start/complete、私密授权 start/complete、统计及退出分别记录完整本端 HTTP 耗时、结果、在途数量和最长驻留。当前 SDK 公共入口不再允许注入 fetcher/store，因此本应用不再采集 SDK 上游响应头耗时和内部事务/会话数量，不能将缺失指标解释成零；`echo_stats_sdk_storage_observation_available=0` 明确表示不可观测。有限阶段标签不含 URL 参数、用户、消息、凭据或资源 ID；内存缓冲有界，不写业务数据库。没有修改 SDK 内部容量或清空 SDK 历史账本。
 
 ## 登记、升级和回退

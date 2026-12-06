@@ -14,7 +14,7 @@ async function run(nextMode, refresh = false) {
   status.className = ''; status.textContent = '正在验证使用者并读取当前话题…';
   try {
     if (!refresh) await page.login();
-    if (nextMode === 'private' && !refresh) await page.authorize(['messages:read-private']);
+    if (nextMode === 'private' && !refresh) await page.authorize(['messages:read']);
     // POST sends the browser's exact Origin, required by the trusted U client.
     const data = await page.requestBackend({ path: '/api/v1/topic-stats', method: 'POST', query: { mode: nextMode }, body: {} });
     const fields = { 'human-members': 'humanMemberCount', agents: 'speakingAgentCount', messages: 'messageCount', 'human-messages': 'humanMessageCount', 'agent-messages': 'agentMessageCount' };
