@@ -86,3 +86,23 @@ test('deployment verification binds the configured service origin and deployment
     const exact=await realpath(folder); assert.equal(dirname(exact),await realpath(tmpdir())); await rm(exact,{recursive:true,force:true});
   }
 });
+
+test('a connected page stays usable with the SDK automatic presentation contract', async () => {
+  const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const importLine="import { connectPage, createPageClient } from '/colink-browser.mjs';";
+  assert.equal(source.split(importLine).length,2);
+  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+  const elements=new Map(['status','stats','note','refresh','public-read','private-read'].map(id=>[id,{
+    disabled:true,textContent:'',querySelectorAll:()=>[],
+  }]));
+  const document={getElementById:id=>elements.get(id),documentElement:{dataset:{}}};
+  let readyCalls=0;
+  const connection={ready:Promise.resolve({theme:'light',availableMethods:['view.ready']}),onThemeChange(){},
+    async markPresentationReady(){readyCalls++;}};
+  const run=new AsyncFunction('document','window','fetch','connectPage','createPageClient',source.replace(importLine,''));
+  await run(document,{addEventListener(){}},async ()=>({ok:true,json:async()=>({hostOrigin:'https://host.invalid',issuer:'https://host.invalid'})}),
+    ()=>connection,async opts=>{assert.equal(opts.connection,connection);return {};});
+  assert.equal(elements.get('private-read').disabled,false);
+  assert.match(elements.get('status').textContent,/^已连接/);
+  assert.equal(readyCalls,0,'automatic presentation does not make a redundant host call');
+});
