@@ -25,12 +25,15 @@
 ```sh
 npm run prepare:sdk
 npm ci --ignore-scripts --no-audit --no-fund
+npm run fix:sdk-page-audience
 npm test
 npm run check
 docker build -t topic-participant-stats:local .
 ```
 
 `prepare:sdk` 默认下载官方固定版本包，拒绝重定向和摘要不符。离线构建可显式设置 `COLINK_SDK_SOURCE_ROOT` 为已审核 CoLink checkout，用其唯一分发构建器生成包；仍必须匹配同一个固定归档摘要，不复制 SDK 源码、不使用目录链接。构建镜像前先准备 `.sdk`；镜像按锁安装，运行时不下载。
+
+SDK 0.41.11 的页面身份核验把 App ID 当成 ID Token 的 `aud`。当平台发放独立 OAuth Client ID 时，平台正确用 Client ID 签发，旧 SDK 却拒绝。此 App 构建时只对已核验的 SDK 文件打一个精确补丁：`aud` 与换码使用同一个 Client ID，未登记独立 Client ID 才用 App ID。仍校验签名、签发者、期限、nonce、access token 摘要和平台会话，不能把随机 App ID 或其他客户端的 Token 当成有效。升级到已修复的官方 SDK 后移除此脚本。
 
 配置由服务管理器/Secret 注入，不能提交真实配置：
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { once } from 'node:events';
 import http from 'node:http';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -105,4 +105,54 @@ test('a connected page stays usable with the SDK automatic presentation contract
   assert.equal(elements.get('private-read').disabled,false);
   assert.match(elements.get('status').textContent,/^已连接/);
   assert.equal(readyCalls,0,'automatic presentation does not make a redundant host call');
+});
+
+test('page login accepts only the registered OAuth audience and still checks nonce, signature and live binding', async () => {
+  const folder=await mkdtemp(join(await realpath(tmpdir()),'echo-topic-stat-audience-'));
+  const key=generateKeyPairSync('rsa',{modulusLength:2048});
+  const jwk={...key.publicKey.export({format:'jwk'}),kid:'audience-test',use:'sig',alg:'RS256'};
+  const appId='com.example.stats',clientId='oauth-client-distinct',access='synthetic-page-access',appOrigin='https://stats.invalid';
+  const encode=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+  const random=()=>randomBytes(32).toString('base64url');
+  let issuer,mode,nonce,proofs=0,app;
+  const platform=http.createServer((req,res)=>{
+    req.resume();
+    if(req.url==='/api/v1/oauth/token') {
+      const now=Math.floor(Date.now()/1000);
+      const claims={iss:issuer,aud:mode==='app-id'?appId:clientId,sub:randomUUID(),installation_id:randomUUID(),authorization_version:1,
+        nonce:mode==='wrong-nonce'?random():nonce,iat:now,exp:now+180,at_hash:createHash('sha256').update(access).digest().subarray(0,16).toString('base64url')};
+      const part=encode({alg:'RS256',kid:jwk.kid})+'.'+encode(claims);
+      const signature=sign('RSA-SHA256',Buffer.from(part+(mode==='bad-signature'?'changed':'')),key.privateKey).toString('base64url');
+      res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({token_type:'Bearer',access_token:access,refresh_token:'synthetic-refresh',expires_in:180,scope:'openid profile',id_token:part+'.'+signature}));
+    }else if(req.url==='/api/v1/oauth/jwks')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({keys:[jwk]}));
+    else if(req.url==='/api/v1/extensions/session-validations'){proofs++;res.writeHead(200,{'Content-Type':'application/json'}).end('{}');}
+    else res.writeHead(404).end();
+  });
+  try {
+    platform.listen(0,'127.0.0.1');await once(platform,'listening');issuer='http://127.0.0.1:'+platform.address().port;
+    app=await createServer({config:{hostOrigin:'https://host.invalid',publicOrigin:appOrigin,maxStatsConcurrency:32,
+      stateFile:join(folder,'state'),credentialKey:randomBytes(32).toString('hex'),sdk:{issuer,appId,clientId,
+        allowInsecureIssuer:true,clientSecret:'synthetic-client-secret'}}});
+    app.listen(0,'127.0.0.1');await once(app,'listening');
+    const origin='http://127.0.0.1:'+app.address().port;
+    const post=async (action,body)=>{
+      const r=await fetch(origin+'/colink/page/login/'+action,{method:'POST',headers:{Origin:appOrigin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      return {http:r.status,...await r.json()};
+    };
+    for (const scenario of ['app-id','wrong-nonce','bad-signature','correct']) {
+      mode=scenario;nonce=random();const state=random(),codeVerifier=random();
+      const start=await post('start',{state,nonce,codeChallenge:createHash('sha256').update(codeVerifier).digest('base64url')});
+      assert.equal(start.http,200);
+      const done=await post('complete',{transaction:start.transaction,state,issuer,code:random(),codeVerifier});
+      assert.equal(done.http,401);
+      // With the real OAuth client audience, JWT verification passes but the
+      // intentionally invalid response from live-session validation still fails.
+      assert.equal(done.code,scenario==='correct'?'PAGE_BINDING_INVALID':'PAGE_IDENTITY_INVALID');
+      assert.equal(proofs,scenario==='correct'?1:0);
+    }
+  } finally {
+    if(app?.listening)await new Promise(resolve=>app.close(resolve));await app?.app.close();
+    if(platform.listening)await new Promise(resolve=>platform.close(resolve));
+    const exact=await realpath(folder);assert.equal(dirname(exact),await realpath(tmpdir()));await rm(exact,{recursive:true,force:true});
+  }
 });
