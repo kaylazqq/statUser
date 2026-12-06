@@ -8,9 +8,11 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "pretest": "npm run fix:sdk-page-audience",
     "test": "node --test --test-timeout=5000 test/*.test.js",
     "check": "node --check src/server.js && node --check src/stats.js && node --check public/app.js && node --check scripts/prepare-sdk.mjs",
-    "prepare:sdk": "node scripts/prepare-sdk.mjs"
+    "prepare:sdk": "node scripts/prepare-sdk.mjs",
+    "fix:sdk-page-audience": "node scripts/fix-sdk-page-audience.mjs"
   },
   "dependencies": { "@colink/app-sdk": "file:.sdk/colink-app-sdk-0.41.11.tgz" }
 }
