@@ -53,7 +53,9 @@ SDK 0.41.11 的页面身份核验把 App ID 当成 ID Token 的 `aud`。当平�
 
 自有接口 `POST /api/v1/topic-stats?mode=public|private` 使用 SDK App 会话 Bearer、精确 Origin 和空 JSON。POST 保证浏览器携带 Origin，满足可信 U 客户端校验；它没有写业务数据。保留 GET 供公共读取；私密 U 调用仍必须具有正确 Origin。匿名、来源缺失、撤权、读取失败不算业务成功。
 
-2.1.0 使用发布的 SDK 0.41.11 与 Manifest 3.0。Manifest 按身份分别声明 `messages:read`；公共统计使用安装的 A 凭证，私密统计使用本人明确授权的 U 凭证。旧的 `messages:read-public`／`messages:read-private` 不迁成新授权：已有测试应用须经平台正常更新清单、审批安装并按当前权限完成用户同意。SDK 明确拒绝旧加密状态格式；必须保留旧文件，使用同一专用卷上的新文件路径并经平台正常重连，不手工转换令牌账本。
+2.2.0 使用发布的 SDK 0.41.11 与 Manifest 3.0。用户从话题入口打开后，宿主核对本人同意，页面建立 Bridge 后直接调用统计接口，由 SDK 准备 Manifest 范围的 U 凭证。页面不再独立执行 `login()` 或 `authorize()`，也不需要再点统计按钮。旧安装须按平台正常更新 Manifest；宿主没有提供合并登录时页面提示升级，不降级绕开授权。
+
+页面默认以当前用户身份统计。公共 API 的 A 模式保留给既有调用方，不能作为 U 读失败的回退。旧的 `messages:read-public`／`messages:read-private` 不迁成新授权；按平台流程更新安装并取得当前权限的本人同意。此次 SDK 依赖与已在使用的 2.1.0 相同，不要求替换当前兼容的加密状态文件，不手工转换令牌账本。
 
 开启统计时，HTML、登录 start/complete、私密授权 start/complete、统计及退出分别记录完整本端 HTTP 耗时、结果、在途数量和最长驻留。当前 SDK 公共入口不再允许注入 fetcher/store，因此本应用不再采集 SDK 上游响应头耗时和内部事务/会话数量，不能将缺失指标解释成零；`echo_stats_sdk_storage_observation_available=0` 明确表示不可观测。有限阶段标签不含 URL 参数、用户、消息、凭据或资源 ID；内存缓冲有界，不写业务数据库。没有修改 SDK 内部容量或清空 SDK 历史账本。
 
