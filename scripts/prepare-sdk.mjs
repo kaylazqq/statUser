@@ -4,8 +4,8 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 // Pinned to the platform version that uses the unified messages:read permission.
-const version = '0.41.11';
-const sha256 = '9bf86deb3fc880a81fd6410dd8f1e0bb126557fff1238de0e8e9a5218c02b8a4';
+const version = '0.42.10';
+const sha256 = '47bce1b66d9cddee5e63f48a4f7cc74d5771f159c2fc4c48e4ce01cb9769d425';
 const file = new URL(`../.sdk/colink-app-sdk-${version}.tgz`, import.meta.url);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 let bytes;
