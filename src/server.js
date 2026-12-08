@@ -1,8 +1,9 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { createCoLinkRuntime, createCoLinkHttpHandler, CoLinkError } from '@colink/app-sdk';
+import { createCoLinkRuntime, createCoLinkHttpHandler, serveCoLinkRuntime, CoLinkError } from '@colink/app-sdk';
 import { calculateTopicStats } from './stats.js';
+import { loginTopicSources } from './login-topic-source.js';
 import { createTelemetry } from './telemetry.js';
 
 function validateIssuer(origin, local) {
@@ -23,6 +24,7 @@ export function configFromEnv(env = process.env) {
   if (!Number.isInteger(maxStatsConcurrency) || maxStatsConcurrency < 1 || maxStatsConcurrency > 256) throw Error('Invalid STATS_MAX_CONCURRENCY');
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PORT');
   return { port, hostOrigin, publicOrigin, maxStatsConcurrency, telemetryEnabled: env.STATS_TELEMETRY_ENABLED === 'true',
+    validateReadsInRequest: env.STATS_VALIDATE_PAGE_IN_BUSINESS_READ === 'true',
     stateFile: required('COLINK_STATE_FILE'), credentialKey: required('COLINK_CREDENTIAL_KEY'),
     sdk: { issuer, allowInsecureIssuer: local, serviceOrigin,
       appId: required('COLINK_APP_ID'), deploymentId: required('COLINK_APP_INSTANCE_ID'),
@@ -51,9 +53,10 @@ export async function createServer(options = {}) {
   const app = options.app || createCoLinkRuntime({
     config: { ...sdk, stateFile: config.stateFile, credentialKey: config.credentialKey,
       appOrigin: config.publicOrigin, hostOrigin: config.hostOrigin, capabilities: { readOnly: true } },
-    manifest, pages: { origin: config.publicOrigin },
+    manifest, pages: { origin: config.publicOrigin, validatePageInBusinessRequest: { reads: config.validateReadsInRequest === true } },
   });
   const protocolHandler = options.protocolHandler || await createCoLinkHttpHandler(app);
+  const sources = config.validateReadsInRequest === true ? loginTopicSources() : undefined;
   const files = new Map(await Promise.all(['index.html', 'app.js', 'styles.css'].map(async name =>
     ['/' + name, await readFile(new URL('../public/' + name, import.meta.url))])));
   const browser = options.browserModule || await readFile(new URL(import.meta.resolve('@colink/app-sdk/browser')));
@@ -90,14 +93,15 @@ export async function createServer(options = {}) {
             if (size > 2048) return send(res, 413, { code: 'REQUEST_TOO_LARGE' });
           }
         }
-        const identity = await app.pages.authenticate(req);
-        const source = identity.source;
+        const mode = url.searchParams.get('mode') || 'public';
+        if (!['public', 'private'].includes(mode)) return send(res, 400, { code: 'INVALID_READ_MODE' });
+        const boundSource = mode === 'private' && sources?.forPrivatePost(req, config.publicOrigin);
+        const identity = boundSource ? undefined : await app.pages.authenticate(req);
+        const source = boundSource || identity.source;
         if (typeof source?.topicId !== 'string' || !source.topicId || typeof source.channelId !== 'string' || !source.channelId) {
           return send(res, 403, { code: 'TOPIC_SOURCE_REQUIRED', message: '请从话题操作入口打开。' });
         }
-        const mode = url.searchParams.get('mode') || 'public';
-        if (!['public', 'private'].includes(mode)) return send(res, 400, { code: 'INVALID_READ_MODE' });
-        if (mode === 'private' && !identity.scopes.includes('messages:read')) {
+        if (mode === 'private' && !boundSource && !identity.scopes.includes('messages:read')) {
           return send(res, 403, { code: 'PAGE_AUTHORIZATION_REQUIRED', message: '私密话题需要当前使用者授权。' });
         }
         if (active >= config.maxStatsConcurrency) return send(res, 429, { code: 'STATS_BUSY', message: '统计繁忙，请稍后重试。' }, { ...json, 'Retry-After': '1' });
@@ -115,6 +119,8 @@ export async function createServer(options = {}) {
         return;
       }
       // SDK retains original bytes/signatures and owns OAuth, installation/ready and page sessions.
+      if (req.method === 'POST' && url.pathname === '/colink/page/login/complete' &&
+          req.headers.origin === config.publicOrigin) sources?.observeLoginResponse(res);
       if (!await protocolHandler(req, res)) send(res, 404, { code: 'NOT_FOUND' });
     } catch (error) { errorResponse(res, error); }
     });
@@ -126,17 +132,17 @@ export async function createServer(options = {}) {
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let server;
-  if (process.env.COLINK_BOOTSTRAP === 'true') {
-    const { pendingManifestHandler } = await import('../node_modules/@colink/app-sdk/examples/shared/bootstrap.mjs');
+  if (process.env.COLINK_BOOTSTRAP === 'true' || process.env.COLINK_REGISTRATION_PENDING === 'true') {
+    process.env.COLINK_REGISTRATION_PENDING = 'true';
     const manifest = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url), 'utf8'));
-    server = http.createServer(pendingManifestHandler({ manifest, stateFile: process.env.COLINK_STATE_FILE }));
-    server.listen(Number(process.env.PORT || 8080), '0.0.0.0');
+    const registration = await serveCoLinkRuntime({ manifest }, { host: '0.0.0.0', port: Number(process.env.PORT || 8080) });
+    await registration.closed;
   } else {
     server = await createServer();
     server.listen(configFromEnv().port, '0.0.0.0', () => { server.app.start(); console.log('topic participant stats listening'); });
   }
   let closing = false;
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
+  if (server) for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
     if (closing) return;
     closing = true;
     await server.app?.close();

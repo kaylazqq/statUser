@@ -1,10 +1,10 @@
 # CoLink 话题参与统计
 
-独立只读应用，在话题操作菜单提供“参与统计”。2.1.0 使用固定的 App SDK 0.41.11（归档 SHA-256 固定于 `scripts/prepare-sdk.mjs`）与 Manifest 3.0；平台认证和页面会话由 SDK 处理。
+独立只读应用，在话题操作菜单提供“参与统计”。使用固定的 App SDK 0.42.10（归档 SHA-256 固定于 `scripts/prepare-sdk.mjs`）与 Manifest 3.0；平台认证和页面会话由 SDK 处理。
 
 ## 操作与口径
 
-页面自动连接宿主。点击“统计公共话题”后登录，以**当前安装 A**读取；点击“统计私密话题”后登录并申请 `messages:read`，以**当前使用者 U**读取。身份在调用前确定，失败不切换身份。刷新沿用当前授权；失败立即清空旧数字，不显示为零。
+页面自动连接宿主，合并登录后以**当前使用者 U**读取并显示私密话题统计，不需再点按钮。公共读取兼容接口使用**当前安装 A**。身份在调用前确定，失败不切换身份。刷新沿用当前授权；失败立即清空旧数字，不显示为零。
 
 服务端逐请求在线鉴权；安装、用户、频道和话题仅采用 SDK 确认的来源，不采用 query/body 自报资源。浏览器只有内存 App 会话；平台 Token、Refresh Token、客户端密钥在服务端加密保存。
 
@@ -33,7 +33,7 @@ docker build -t topic-participant-stats:local .
 
 `prepare:sdk` 默认下载官方固定版本包，拒绝重定向和摘要不符。离线构建可显式设置 `COLINK_SDK_SOURCE_ROOT` 为已审核 CoLink checkout，用其唯一分发构建器生成包；仍必须匹配同一个固定归档摘要，不复制 SDK 源码、不使用目录链接。构建镜像前先准备 `.sdk`；镜像按锁安装，运行时不下载。
 
-SDK 0.41.11 的页面身份核验把 App ID 当成 ID Token 的 `aud`。当平台发放独立 OAuth Client ID 时，平台正确用 Client ID 签发，旧 SDK 却拒绝。此 App 构建时只对已核验的 SDK 文件打一个精确补丁：`aud` 与换码使用同一个 Client ID，未登记独立 Client ID 才用 App ID。仍校验签名、签发者、期限、nonce、access token 摘要和平台会话，不能把随机 App ID 或其他客户端的 Token 当成有效。升级到已修复的官方 SDK 后移除此脚本。
+SDK 0.42.10 的页面身份核验仍把 App ID 当成 ID Token 的 `aud`。此 App 保留经文件摘要限定的兼容补丁：核验与换码使用同一个 OAuth Client ID，未登记独立 Client ID 时才用 App ID。签名、签发者、期限、nonce 和 access token 摘要校验不变。升级到已修复的 SDK 后移除此脚本。
 
 配置由服务管理器/Secret 注入，不能提交真实配置：
 
@@ -48,14 +48,15 @@ SDK 0.41.11 的页面身份核验把 App ID 当成 ID Token 的 `aud`。当平�
 | COLINK_SIGNING_SECRET | 独立安装通知验签密钥，不能复用客户端密钥 |
 | COLINK_STATE_FILE / COLINK_CREDENTIAL_KEY | 独占持久状态路径 / 稳定的 32 字节十六进制加密密钥 |
 | STATS_MAX_CONCURRENCY / PORT | 1–256（默认 32）/ 默认 8080 |
+| STATS_VALIDATE_PAGE_IN_BUSINESS_READ | 默认关闭；Echo 的目标配置见 `deploy/echo116-click.env.example`。仅在平台已支持内联 pageProof，并确认两个平台 GET 均在读取时核验当前页面、授权和资源时启用。 |
 | STATS_TELEMETRY_ENABLED | 显式 true 开启内存分段统计；默认关闭。/metrics 仅回环地址可访问 |
 | COLINK_ALLOW_INSECURE_ISSUER | 仅本机回环联调 true，不能用于公网 HTTP |
 
 自有接口 `POST /api/v1/topic-stats?mode=public|private` 使用 SDK App 会话 Bearer、精确 Origin 和空 JSON。POST 保证浏览器携带 Origin，满足可信 U 客户端校验；它没有写业务数据。保留 GET 供公共读取；私密 U 调用仍必须具有正确 Origin。匿名、来源缺失、撤权、读取失败不算业务成功。
 
-2.2.0 使用发布的 SDK 0.41.11 与 Manifest 3.0。用户从话题入口打开后，宿主核对本人同意，页面建立 Bridge 后直接调用统计接口，由 SDK 准备 Manifest 范围的 U 凭证。页面不再独立执行 `login()` 或 `authorize()`，也不需要再点统计按钮。旧安装须按平台正常更新 Manifest；宿主没有提供合并登录时页面提示升级，不降级绕开授权。
+用户从话题入口打开后，宿主核对本人同意，页面建立 Bridge 后直接调用统计接口。支持的合并换证响应内含 pageProof 时，SDK 验证其与 ID Token 的绑定，不再单独请求 session-validations。开启上述开关后，本 App 从 SDK 登录成功响应记下会话摘要对应的话题和频道，不存 Bearer、平台 Token 或统计结果；最多 2048 项、不超过原证明有效期。仅同源私密 POST 允许用此来源定位话题，仍需 SDK 的 U 客户端向平台完成两项业务 GET，任何一项被拒都不返回结果。缺失、过期、重启及公共模式回到原有在线校验；此优化不保证异常恢复路径零复核。
 
-页面默认以当前用户身份统计。公共 API 的 A 模式保留给既有调用方，不能作为 U 读失败的回退。旧的 `messages:read-public`／`messages:read-private` 不迁成新授权；按平台流程更新安装并取得当前权限的本人同意。此次 SDK 依赖与已在使用的 2.1.0 相同，不要求替换当前兼容的加密状态文件，不手工转换令牌账本。
+页面默认以当前用户身份统计。公共 API 的 A 模式保留给既有调用方，不能作为 U 读失败的回退。现有 Manifest 不变，不替换现有安装、用户同意或加密状态；不手工转换令牌账本。
 
 开启统计时，HTML、登录 start/complete、私密授权 start/complete、统计及退出分别记录完整本端 HTTP 耗时、结果、在途数量和最长驻留。当前 SDK 公共入口不再允许注入 fetcher/store，因此本应用不再采集 SDK 上游响应头耗时和内部事务/会话数量，不能将缺失指标解释成零；`echo_stats_sdk_storage_observation_available=0` 明确表示不可观测。有限阶段标签不含 URL 参数、用户、消息、凭据或资源 ID；内存缓冲有界，不写业务数据库。没有修改 SDK 内部容量或清空 SDK 历史账本。
 

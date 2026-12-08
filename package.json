@@ -14,5 +14,5 @@
     "prepare:sdk": "node scripts/prepare-sdk.mjs",
     "fix:sdk-page-audience": "node scripts/fix-sdk-page-audience.mjs"
   },
-  "dependencies": { "@colink/app-sdk": "file:.sdk/colink-app-sdk-0.41.11.tgz" }
+  "dependencies": { "@colink/app-sdk": "file:.sdk/colink-app-sdk-0.42.10.tgz" }
 }
